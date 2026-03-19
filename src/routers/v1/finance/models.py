@@ -30,9 +30,7 @@ class Transaction(Base):
     status: str = mapped_column(
         String(50), default="pending", nullable=False, index=True
     )  # pending, completed, failed, cancelled
-    idempotency_key: str = mapped_column(
-        String(255), unique=True, nullable=False, index=True
-    )
+    idempotency_key: str = mapped_column(String(255), unique=True, nullable=False, index=True)
     created_at: datetime = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
