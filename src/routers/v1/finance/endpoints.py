@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.core import get_async_session
@@ -85,10 +85,11 @@ async def get_balance(
 )
 async def create_transaction(
     tx_in: TransactionCreate,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     dal: TransactionDAL = Depends(get_dal),
 ) -> TransactionResponse:
     """Create transaction."""
-    return await _create_transaction(tx_in, dal)
+    return await _create_transaction(tx_in, dal, idempotency_key=idempotency_key)
 
 
 @finance_router.post(
