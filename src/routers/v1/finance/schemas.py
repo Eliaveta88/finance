@@ -18,7 +18,9 @@ class TransactionBase(BaseModel):
 class TransactionCreate(TransactionBase):
     """Schema for transaction creation."""
 
-    idempotency_key: str = Field(..., min_length=1, description="Unique idempotency key for deduplication")
+    idempotency_key: str = Field(
+        ..., min_length=1, description="Unique idempotency key for deduplication"
+    )
     transaction_type: str = Field(default="payment", description="Type: payment, invoice, refund")
 
 
