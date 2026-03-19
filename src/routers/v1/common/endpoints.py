@@ -1,4 +1,4 @@
-"""Common v1 HTTP endpoints."""
+"""Common v1 endpoints."""
 
 from fastapi import APIRouter
 
@@ -14,6 +14,7 @@ common_router = APIRouter(tags=["common"])
     description="Liveness probe for service health monitoring.",
 )
 async def health() -> HealthResponse:
+    """Check service health status."""
     return HealthResponse(status="ok", service="finance")
 
 
@@ -24,4 +25,5 @@ async def health() -> HealthResponse:
     description="Readiness probe for deployment orchestration.",
 )
 async def ready() -> ReadyResponse:
+    """Check service readiness."""
     return ReadyResponse(status="ready", service="finance")
