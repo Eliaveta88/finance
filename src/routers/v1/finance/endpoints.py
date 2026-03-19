@@ -1,0 +1,107 @@
+"""Finance v1 endpoints."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.database.core import get_async_session
+from src.routers.v1.finance.actions import (
+    _create_transaction,
+    _generate_invoice,
+    _get_account_balance,
+    _list_transactions,
+)
+from src.routers.v1.finance.dal import TransactionDAL
+from src.routers.v1.finance.description import (
+    CREATE_TRANSACTION_DESC,
+    GENERATE_INVOICE_DESC,
+    GET_BALANCE_DESC,
+    LIST_TRANSACTIONS_DESC,
+)
+from src.routers.v1.finance.schemas import (
+    AccountBalanceResponse,
+    InvoiceRequest,
+    InvoiceResponse,
+    TransactionCreate,
+    TransactionListResponse,
+    TransactionResponse,
+)
+from src.routers.v1.finance.summary import (
+    CREATE_TRANSACTION_SUMMARY,
+    GENERATE_INVOICE_SUMMARY,
+    GET_BALANCE_SUMMARY,
+    LIST_TRANSACTIONS_SUMMARY,
+)
+
+finance_router = APIRouter(prefix="/finance", tags=["finance"])
+
+
+async def get_dal(
+    session: AsyncSession = Depends(get_async_session),
+) -> TransactionDAL:
+    """Dependency: get TransactionDAL instance."""
+    return TransactionDAL(session=session)
+
+
+@finance_router.get(
+    "/transactions",
+    response_model=TransactionListResponse,
+    status_code=status.HTTP_200_OK,
+    summary=LIST_TRANSACTIONS_SUMMARY,
+    description=LIST_TRANSACTIONS_DESC,
+)
+async def list_transactions(
+    client_id: Annotated[int, Query(..., gt=0)] = Query(..., description="Filter by client ID"),
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    dal: TransactionDAL = Depends(get_dal),
+) -> TransactionListResponse:
+    """Get transaction history."""
+    return await _list_transactions(dal, client_id, skip, limit)
+
+
+@finance_router.get(
+    "/accounts/{client_id}/balance",
+    response_model=AccountBalanceResponse,
+    status_code=status.HTTP_200_OK,
+    summary=GET_BALANCE_SUMMARY,
+    description=GET_BALANCE_DESC,
+)
+async def get_balance(
+    client_id: Annotated[int, Query(..., gt=0)],
+    dal: TransactionDAL = Depends(get_dal),
+) -> AccountBalanceResponse:
+    """Get account balance."""
+    return await _get_account_balance(client_id, dal)
+
+
+@finance_router.post(
+    "/transactions",
+    response_model=TransactionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary=CREATE_TRANSACTION_SUMMARY,
+    description=CREATE_TRANSACTION_DESC,
+)
+async def create_transaction(
+    tx_in: TransactionCreate,
+    dal: TransactionDAL = Depends(get_dal),
+) -> TransactionResponse:
+    """Create transaction."""
+    return await _create_transaction(tx_in, dal)
+
+
+@finance_router.post(
+    "/invoices/generate",
+    response_model=InvoiceResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary=GENERATE_INVOICE_SUMMARY,
+    description=GENERATE_INVOICE_DESC,
+)
+async def generate_invoice(
+    invoice_req: InvoiceRequest,
+    dal: TransactionDAL = Depends(get_dal),
+) -> InvoiceResponse:
+    """Generate invoice."""
+    result = await _generate_invoice(invoice_req.client_id, invoice_req.order_ids, dal)
+    return InvoiceResponse(**result)
