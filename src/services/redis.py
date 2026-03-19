@@ -13,7 +13,7 @@ _IDEMPOTENCY = f"{_KEY_PREFIX}:idem:"
 _BALANCE_CACHE = f"{_KEY_PREFIX}:balance:"
 
 _IDEMPOTENCY_TTL = 86_400  # 24 hours
-_BALANCE_CACHE_TTL = 60    # 1 min
+_BALANCE_CACHE_TTL = 60  # 1 min
 
 _pool: aioredis.Redis | None = None
 
@@ -43,6 +43,7 @@ async def close_redis() -> None:
 # ---------------------------------------------------------------------------
 # Idempotency keys  (SET NX with 24h TTL)
 # ---------------------------------------------------------------------------
+
 
 async def try_acquire_idempotency(key: str) -> bool:
     """Try to claim *key*.
@@ -84,6 +85,7 @@ async def get_idempotency_result(key: str) -> dict | None:
 # ---------------------------------------------------------------------------
 # Balance cache  (short-lived, avoids heavy aggregation queries)
 # ---------------------------------------------------------------------------
+
 
 async def cache_balance(client_id: int, data: dict) -> None:
     """Cache account balance for a client."""
