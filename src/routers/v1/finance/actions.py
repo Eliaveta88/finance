@@ -1,5 +1,7 @@
 """Business logic actions for finance endpoints."""
 
+import logging
+
 from fastapi import HTTPException, status
 
 from src.routers.v1.finance.dal import TransactionDAL
@@ -9,6 +11,16 @@ from src.routers.v1.finance.schemas import (
     TransactionListResponse,
     TransactionResponse,
 )
+from src.services.redis import (
+    cache_balance,
+    get_cached_balance,
+    get_idempotency_result,
+    invalidate_balance,
+    set_idempotency_result,
+    try_acquire_idempotency,
+)
+
+logger = logging.getLogger(__name__)
 
 
 async def _list_transactions(
@@ -33,30 +45,79 @@ async def _get_account_balance(
     dal: TransactionDAL,
 ) -> AccountBalanceResponse:
     """Get client account balance and credit limits."""
+    try:
+        cached = await get_cached_balance(client_id)
+        if cached:
+            logger.info("cache_hit balance client_id=%s", client_id)
+            return AccountBalanceResponse(**cached)
+    except Exception as exc:
+        logger.warning("redis_get_balance_failed client_id=%s err=%s", client_id, exc)
+
     balance = await dal.get_client_balance(client_id)
     if balance is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Account not found",
         )
-    return AccountBalanceResponse(
+    response = AccountBalanceResponse(
         client_id=client_id,
         balance=balance,
         credit_limit=100000.0,  # TODO: fetch from account settings
         currency="RUB",
     )
+    try:
+        await cache_balance(client_id, response.model_dump())
+    except Exception as exc:
+        logger.warning("redis_cache_balance_failed client_id=%s err=%s", client_id, exc)
+    return response
 
 
 async def _create_transaction(
     tx_in: TransactionCreate,
     dal: TransactionDAL,
+    idempotency_key: str | None = None,
 ) -> TransactionResponse:
     """Create new transaction with idempotency."""
-    # Check idempotency: if transaction with this key already exists, return it
-    existing = await dal.get_by_idempotency_key(tx_in.idempotency_key)
+    idem_key = idempotency_key or tx_in.idempotency_key
+    try:
+        acquired = await try_acquire_idempotency(idem_key)
+        if not acquired:
+            cached = await get_idempotency_result(idem_key)
+            if cached:
+                return TransactionResponse(**cached)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Transaction is already being processed",
+            )
+
+        transaction = await dal.create(tx_in)
+        try:
+            await set_idempotency_result(idem_key, transaction)
+        except Exception as exc:
+            logger.warning("redis_set_idem_failed key=%s err=%s", idem_key, exc)
+        try:
+            await invalidate_balance(tx_in.client_id)
+        except Exception as exc:
+            logger.warning(
+                "redis_invalidate_balance_failed client_id=%s err=%s",
+                tx_in.client_id,
+                exc,
+            )
+        return TransactionResponse(**transaction)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning(
+            "redis_idempotency_failed key=%s err=%s; fallback_to_dal=true",
+            idem_key,
+            exc,
+        )
+
+    # Fallback: DAL-level deduplication if Redis is unavailable
+    existing = await dal.get_by_idempotency_key(idem_key)
     if existing:
         return TransactionResponse(**existing)
-    
+
     transaction = await dal.create(tx_in)
     return TransactionResponse(**transaction)
 
