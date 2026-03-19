@@ -38,9 +38,7 @@ class TransactionDAL:
 
     async def get_by_idempotency_key(self, idempotency_key: str) -> dict | None:
         """Get existing transaction by idempotency key (for deduplication)."""
-        stmt = select(Transaction).where(
-            Transaction.idempotency_key == idempotency_key
-        )
+        stmt = select(Transaction).where(Transaction.idempotency_key == idempotency_key)
         result = await self.session.execute(stmt)
         tx = result.scalar_one_or_none()
         return tx.to_dict() | {"id": tx.id} if tx else None
@@ -69,8 +67,6 @@ class TransactionDAL:
 
     async def count_client_transactions(self, client_id: int) -> int:
         """Get total count of client transactions."""
-        stmt = select(func.count(Transaction.id)).where(
-            Transaction.client_id == client_id
-        )
+        stmt = select(func.count(Transaction.id)).where(Transaction.client_id == client_id)
         result = await self.session.execute(stmt)
         return result.scalar() or 0
