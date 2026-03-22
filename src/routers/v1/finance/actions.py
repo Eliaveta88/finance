@@ -2,10 +2,13 @@
 
 import logging
 from datetime import datetime, timezone
+from decimal import Decimal
 
+import httpx
 from fastapi import HTTPException, status
 
 from src.routers.v1.finance.dal import TransactionDAL
+from src.services.orders_client import fetch_order
 from src.routers.v1.finance.schemas import (
     AccountBalanceResponse,
     RevenueSummaryResponse,
@@ -152,12 +155,48 @@ async def _generate_invoice(
     order_ids: list[int],
     dal: TransactionDAL,
 ) -> dict:
-    """Generate invoice for orders."""
-    # TODO: Implement invoice generation logic
+    """Load orders via HTTP, validate client, persist invoice row."""
+    snapshot = await dal.get_client_account_snapshot(client_id)
+    if snapshot is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Account not found",
+        )
+
+    unique_order_ids = list(dict.fromkeys(order_ids))
+    total = Decimal("0")
+    for oid in unique_order_ids:
+        try:
+            order = await fetch_order(oid)
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Orders service unavailable: {exc}",
+            ) from exc
+        if order is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Order {oid} not found",
+            )
+        if int(order["client_id"]) != client_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Order {oid} does not belong to client {client_id}",
+            )
+        total += Decimal(str(order["total_amount"]))
+
+    if total <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invoice total must be positive",
+        )
+
+    row = await dal.create_invoice(client_id, total, unique_order_ids)
+    invoice_id = row["id"]
     return {
-        "invoice_id": 1,
+        "invoice_id": invoice_id,
         "client_id": client_id,
-        "pdf_url": "/invoices/invoice_1.pdf",
+        "pdf_url": f"/finance/api/v1/finance/invoices/{invoice_id}/pdf",
         "status": "generated",
-        "created_at": datetime.now(timezone.utc),
+        "created_at": row["created_at"],
     }

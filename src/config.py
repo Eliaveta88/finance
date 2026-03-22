@@ -40,3 +40,14 @@ class PostgresCfg(CfgBase):
 
 redis_cfg = RedisCfg()
 postgres_cfg = PostgresCfg()
+
+
+@dataclass
+class IntegrationCfg(CfgBase):
+    """HTTP integration with orders service (invoice generation)."""
+
+    orders_base_url: str = os.getenv("ORDERS_BASE_URL", "http://localhost").rstrip("/")
+    http_timeout_seconds: float = float(os.getenv("INTEGRATION_HTTP_TIMEOUT", "10"))
+
+
+integration_cfg = IntegrationCfg()

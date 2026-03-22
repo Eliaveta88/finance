@@ -1,10 +1,15 @@
 import unittest
+from datetime import UTC, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 
-from src.routers.v1.finance.actions import _create_transaction, _get_account_balance
+from src.routers.v1.finance.actions import (
+    _create_transaction,
+    _generate_invoice,
+    _get_account_balance,
+)
 from src.routers.v1.finance.schemas import TransactionCreate
 from src.config import redis_cfg
 from src.services import redis as redis_service
@@ -75,3 +80,44 @@ class FinanceRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException) as ctx:
                 await _create_transaction(tx_in, dal)
         self.assertEqual(ctx.exception.status_code, 409)
+
+    async def test_generate_invoice_persists_after_fetching_orders(self) -> None:
+        dal = AsyncMock()
+        dal.get_client_account_snapshot.return_value = {
+            "balance": Decimal("0"),
+            "credit_limit": Decimal("100000"),
+            "status": "active",
+        }
+        dal.create_invoice.return_value = {
+            "id": 7,
+            "client_id": 1,
+            "total_amount": 150.0,
+            "order_ids": [10, 11],
+            "status": "generated",
+            "created_at": datetime(2030, 1, 1, tzinfo=UTC),
+        }
+        with patch(
+            "src.routers.v1.finance.actions.fetch_order",
+            new=AsyncMock(
+                side_effect=[
+                    {
+                        "id": 10,
+                        "client_id": 1,
+                        "total_amount": 100.0,
+                    },
+                    {
+                        "id": 11,
+                        "client_id": 1,
+                        "total_amount": 50.0,
+                    },
+                ]
+            ),
+        ):
+            result = await _generate_invoice(1, [10, 11], dal)
+        self.assertEqual(result["invoice_id"], 7)
+        self.assertEqual(result["client_id"], 1)
+        dal.create_invoice.assert_awaited_once()
+        args, kwargs = dal.create_invoice.await_args
+        self.assertEqual(args[0], 1)
+        self.assertEqual(args[1], Decimal("150.0"))
+        self.assertEqual(args[2], [10, 11])

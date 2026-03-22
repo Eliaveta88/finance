@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.core import get_async_session
@@ -134,3 +134,19 @@ async def generate_invoice(
     """Generate invoice."""
     result = await _generate_invoice(invoice_req.client_id, invoice_req.order_ids, dal)
     return InvoiceResponse(**result)
+
+
+@finance_router.get(
+    "/invoices/{invoice_id}/pdf",
+    status_code=status.HTTP_501_NOT_IMPLEMENTED,
+    summary="Download invoice PDF",
+    description="Reserved for PDF export; binary generation is not implemented yet.",
+)
+async def get_invoice_pdf(
+    invoice_id: Annotated[int, Path(..., gt=0)],
+) -> None:
+    """Placeholder until PDF pipeline exists."""
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="PDF export is not implemented yet",
+    )

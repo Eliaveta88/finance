@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.routers.v1.finance.models import Transaction, Account
+from src.routers.v1.finance.models import Account, Invoice, Transaction
 from src.routers.v1.finance.schemas import TransactionCreate
 
 
@@ -104,3 +104,20 @@ class TransactionDAL:
         if total is None:
             return Decimal("0")
         return Decimal(str(total))
+
+    async def create_invoice(
+        self,
+        client_id: int,
+        total_amount: Decimal,
+        order_ids: list[int],
+    ) -> dict:
+        """Persist generated invoice row."""
+        inv = Invoice(
+            client_id=client_id,
+            total_amount=total_amount,
+            order_ids=order_ids,
+            status="generated",
+        )
+        self.session.add(inv)
+        await self.session.flush()
+        return inv.to_dict()
