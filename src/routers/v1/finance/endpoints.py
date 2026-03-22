@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Header, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.core import get_async_session
@@ -52,7 +52,7 @@ async def get_dal(
     description=LIST_TRANSACTIONS_DESC,
 )
 async def list_transactions(
-    client_id: Annotated[int, Query(..., gt=0)] = Query(..., description="Filter by client ID"),
+    client_id: Annotated[int, Query(..., gt=0, description="Filter by client ID")],
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     dal: TransactionDAL = Depends(get_dal),
@@ -69,7 +69,7 @@ async def list_transactions(
     description=GET_BALANCE_DESC,
 )
 async def get_balance(
-    client_id: Annotated[int, Query(..., gt=0)],
+    client_id: Annotated[int, Path(..., gt=0)],
     dal: TransactionDAL = Depends(get_dal),
 ) -> AccountBalanceResponse:
     """Get account balance."""
