@@ -1,5 +1,6 @@
 """Data Access Layer for finance operations."""
 
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import select, func
@@ -70,3 +71,23 @@ class TransactionDAL:
         stmt = select(func.count(Transaction.id)).where(Transaction.client_id == client_id)
         result = await self.session.execute(stmt)
         return result.scalar() or 0
+
+    async def sum_completed_revenue(
+        self,
+        client_id: int,
+        created_from: datetime,
+        created_to: datetime,
+    ) -> Decimal:
+        """Sum of positive completed transaction amounts in ``[created_from, created_to)``."""
+        stmt = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+            Transaction.client_id == client_id,
+            Transaction.status == "completed",
+            Transaction.amount > 0,
+            Transaction.created_at >= created_from,
+            Transaction.created_at < created_to,
+        )
+        result = await self.session.execute(stmt)
+        total = result.scalar_one()
+        if total is None:
+            return Decimal("0")
+        return Decimal(str(total))

@@ -70,3 +70,13 @@ class InvoiceResponse(BaseModel):
     pdf_url: str = Field(..., description="URL to generated PDF")
     status: str = Field(..., description="Generation status")
     created_at: datetime = Field(..., description="Creation timestamp")
+
+
+class RevenueSummaryResponse(BaseModel):
+    """Aggregated revenue from completed, positive-amount transactions in a time window."""
+
+    client_id: int = Field(..., description="Client ID")
+    total_amount: Decimal = Field(..., decimal_places=2, description="Sum in account currency")
+    currency: str = Field(default="RUB", description="Currency code")
+    period_from: datetime = Field(..., description="Inclusive lower bound (ISO 8601)")
+    period_to: datetime = Field(..., description="Exclusive upper bound (ISO 8601)")
