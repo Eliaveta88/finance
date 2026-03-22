@@ -77,17 +77,18 @@ async def _get_account_balance(
     except Exception as exc:
         logger.warning("redis_get_balance_failed client_id=%s err=%s", client_id, exc)
 
-    balance = await dal.get_client_balance(client_id)
-    if balance is None:
+    snapshot = await dal.get_client_account_snapshot(client_id)
+    if snapshot is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Account not found",
         )
     response = AccountBalanceResponse(
         client_id=client_id,
-        balance=balance,
-        credit_limit=100000.0,  # TODO: fetch from account settings
+        balance=snapshot["balance"],
+        credit_limit=snapshot["credit_limit"],
         currency="RUB",
+        status=snapshot["status"],
     )
     try:
         await cache_balance(client_id, response.model_dump())

@@ -51,6 +51,19 @@ class TransactionDAL:
         account = result.scalar_one_or_none()
         return account.balance if account else None
 
+    async def get_client_account_snapshot(self, client_id: int) -> dict | None:
+        """Balance, credit limit and status from ``accounts`` (single row per client)."""
+        stmt = select(Account).where(Account.client_id == client_id)
+        result = await self.session.execute(stmt)
+        account = result.scalar_one_or_none()
+        if account is None:
+            return None
+        return {
+            "balance": account.balance,
+            "credit_limit": account.credit_limit,
+            "status": account.status,
+        }
+
     async def list_client_transactions(
         self, client_id: int, skip: int = 0, limit: int = 100
     ) -> list[dict]:
