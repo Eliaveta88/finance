@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 from src.routers.v1.finance.dal import TransactionDAL
 from src.routers.v1.finance.schemas import (
     AccountBalanceResponse,
+    RevenueSummaryResponse,
     TransactionCreate,
     TransactionListResponse,
     TransactionResponse,
@@ -38,6 +39,28 @@ async def _list_transactions(
         total=total,
         skip=skip,
         limit=limit,
+    )
+
+
+async def _get_revenue_summary(
+    client_id: int,
+    revenue_from: datetime,
+    revenue_to: datetime,
+    dal: TransactionDAL,
+) -> RevenueSummaryResponse:
+    """Sum completed positive transactions in ``[revenue_from, revenue_to)``."""
+    if revenue_from >= revenue_to:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Query 'from' must be strictly before 'to'",
+        )
+    total = await dal.sum_completed_revenue(client_id, revenue_from, revenue_to)
+    return RevenueSummaryResponse(
+        client_id=client_id,
+        total_amount=total,
+        currency="RUB",
+        period_from=revenue_from,
+        period_to=revenue_to,
     )
 
 

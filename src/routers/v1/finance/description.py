@@ -12,6 +12,12 @@ GET_BALANCE_DESC = (
     "Action: GET_BALANCE"
 )
 
+GET_REVENUE_DESC = (
+    "Sum of completed (positive) transactions for a client in the half-open interval "
+    "[from, to). Use the same calendar-day bounds as the dashboard (local midnight → UTC). "
+    "Action: GET_REVENUE"
+)
+
 CREATE_TRANSACTION_DESC = (
     "Register new transaction (payment, invoice, or refund). "
     "Supports idempotency key to prevent duplicate transactions. "

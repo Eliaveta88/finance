@@ -1,5 +1,6 @@
 """Finance v1 endpoints."""
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Path, Query, status
@@ -10,6 +11,7 @@ from src.routers.v1.finance.actions import (
     _create_transaction,
     _generate_invoice,
     _get_account_balance,
+    _get_revenue_summary,
     _list_transactions,
 )
 from src.routers.v1.finance.dal import TransactionDAL
@@ -17,12 +19,14 @@ from src.routers.v1.finance.description import (
     CREATE_TRANSACTION_DESC,
     GENERATE_INVOICE_DESC,
     GET_BALANCE_DESC,
+    GET_REVENUE_DESC,
     LIST_TRANSACTIONS_DESC,
 )
 from src.routers.v1.finance.schemas import (
     AccountBalanceResponse,
     InvoiceRequest,
     InvoiceResponse,
+    RevenueSummaryResponse,
     TransactionCreate,
     TransactionListResponse,
     TransactionResponse,
@@ -31,6 +35,7 @@ from src.routers.v1.finance.summary import (
     CREATE_TRANSACTION_SUMMARY,
     GENERATE_INVOICE_SUMMARY,
     GET_BALANCE_SUMMARY,
+    GET_REVENUE_SUMMARY,
     LIST_TRANSACTIONS_SUMMARY,
 )
 
@@ -74,6 +79,29 @@ async def get_balance(
 ) -> AccountBalanceResponse:
     """Get account balance."""
     return await _get_account_balance(client_id, dal)
+
+
+@finance_router.get(
+    "/accounts/{client_id}/revenue",
+    response_model=RevenueSummaryResponse,
+    status_code=status.HTTP_200_OK,
+    summary=GET_REVENUE_SUMMARY,
+    description=GET_REVENUE_DESC,
+)
+async def get_revenue(
+    client_id: Annotated[int, Path(..., gt=0)],
+    revenue_from: Annotated[
+        datetime,
+        Query(alias="from", description="Inclusive interval start (ISO 8601)"),
+    ],
+    revenue_to: Annotated[
+        datetime,
+        Query(alias="to", description="Exclusive interval end (ISO 8601)"),
+    ],
+    dal: TransactionDAL = Depends(get_dal),
+) -> RevenueSummaryResponse:
+    """Aggregated revenue for completed positive-amount transactions in the window."""
+    return await _get_revenue_summary(client_id, revenue_from, revenue_to, dal)
 
 
 @finance_router.post(
