@@ -1,6 +1,7 @@
 """Business logic actions for finance endpoints."""
 
 import logging
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 
@@ -132,7 +133,7 @@ async def _generate_invoice(
     return {
         "invoice_id": 1,
         "client_id": client_id,
-        "order_ids": order_ids,
         "pdf_url": "/invoices/invoice_1.pdf",
         "status": "generated",
+        "created_at": datetime.now(timezone.utc),
     }
