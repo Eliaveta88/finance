@@ -193,6 +193,32 @@ async def _generate_invoice(
 
     row = await dal.create_invoice(client_id, total, unique_order_ids)
     invoice_id = row["id"]
+
+    # Post an accounting entry so the invoice is reflected in revenue and the
+    # client's running balance. Uses a deterministic idempotency key so repeated
+    # invoice generation (e.g. retries from the UI) does not double-post.
+    idem_key = f"invoice:{invoice_id}"
+    existing = await dal.get_by_idempotency_key(idem_key)
+    if existing is None:
+        order_ids_str = ",".join(str(x) for x in unique_order_ids)
+        await dal.create_completed_transaction(
+            client_id=client_id,
+            amount=total,
+            description=f"Invoice #{invoice_id} for orders [{order_ids_str}]",
+            transaction_type="invoice",
+            idempotency_key=idem_key,
+        )
+        # Invoice reduces the client's prepaid balance (debt model: balance ↓ on invoice).
+        await dal.adjust_account_balance(client_id=client_id, delta=-total)
+        try:
+            await invalidate_balance(client_id)
+        except Exception as exc:
+            logger.warning(
+                "redis_invalidate_balance_failed client_id=%s err=%s",
+                client_id,
+                exc,
+            )
+
     return {
         "invoice_id": invoice_id,
         "client_id": client_id,

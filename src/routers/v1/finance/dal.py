@@ -3,7 +3,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.routers.v1.finance.models import Account, Invoice, Transaction
@@ -121,3 +121,43 @@ class TransactionDAL:
         self.session.add(inv)
         await self.session.flush()
         return inv.to_dict()
+
+    async def create_completed_transaction(
+        self,
+        client_id: int,
+        amount: Decimal,
+        description: str,
+        transaction_type: str,
+        idempotency_key: str,
+    ) -> dict:
+        """Create a fully-posted transaction (``status='completed'``).
+
+        Used by automated postings (invoice generation) where we know the operation
+        is committed by the business rule and should immediately count towards revenue.
+        """
+        new_tx = Transaction(
+            client_id=client_id,
+            amount=amount,
+            description=description,
+            transaction_type=transaction_type,
+            idempotency_key=idempotency_key,
+            status="completed",
+        )
+        self.session.add(new_tx)
+        await self.session.flush()
+        return new_tx.to_dict() | {"id": new_tx.id}
+
+    async def adjust_account_balance(
+        self,
+        client_id: int,
+        delta: Decimal,
+    ) -> Decimal | None:
+        """Atomically add ``delta`` (may be negative) to ``accounts.balance``. Returns new balance."""
+        result = await self.session.execute(
+            update(Account)
+            .where(Account.client_id == client_id)
+            .values(balance=Account.balance + delta)
+            .returning(Account.balance)
+        )
+        row = result.first()
+        return Decimal(str(row[0])) if row else None
